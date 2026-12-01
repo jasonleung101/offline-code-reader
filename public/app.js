@@ -1,6 +1,7 @@
 import { applyEndingHint, buildCsv, canConfirmSerial, canCopySerial, chooseCandidates, isValidSerial, normalizeEndingHint, normalizeSerial } from './serial.js';
 import { snapshotSelectedImages } from './photo-files.js';
 import { getLanguage, saveLanguage, translate } from './i18n.js';
+import { buildEventBookmarklet } from './event-bookmarklet.js';
 import { ambiguousPair, ambiguousSymbols, chooseUniqueCandidates, compareCandidates, glyphResolutionNeedsReview, locatorCrops, offsetSerialCrop, recoveryRegions, sameSerialRow } from './recognition.js';
 
 export const APP_VERSION = '0.5.3';
@@ -930,6 +931,19 @@ dom.endingHint.addEventListener('input', () => {
   dom.endingHint.value = state.endingHint;
 });
 dom.copy.addEventListener('click', copyCodes);
+document.querySelector('#copy-bookmarklet').addEventListener('click', (event) => {
+  const bookmarklet = buildEventBookmarklet({
+    page: t('eventWrongPage'),
+    paste: t('eventPaste'),
+    format: t('eventFormat'),
+    fields: t('eventFields'),
+    occupied: t('eventOccupied'),
+    confirm: t('eventConfirm', { count: '{count}' }),
+    verify: t('eventVerify'),
+    done: t('eventDone', { count: '{count}' }),
+  });
+  return copyText(bookmarklet, event.currentTarget, 'copyBookmarklet');
+});
 dom.export.addEventListener('click', downloadCsv);
 dom.clear.addEventListener('click', clearBatch);
 function runScan(scan) {

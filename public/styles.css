@@ -55,6 +55,12 @@ h2 { margin-bottom: 7px; font-size: 1.18rem; letter-spacing: -.02em; }
 .progress-bar { width: 0%; height: 100%; border-radius: inherit; background: var(--blue); transition: width 180ms ease-out; }
 
 .results-section { margin-top: 18px; padding: 22px; }
+.event-bookmarklet { margin-top: 18px; border-top: 1px solid var(--line); padding-top: 14px; }
+.event-bookmarklet summary { cursor: pointer; font-weight: 750; }
+.event-bookmarklet li + li { margin-top: 6px; }
+.event-bookmarklet h3 { margin: 18px 0 8px; }
+.bookmarklet-guide { margin-top: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
+.bookmarklet-guide ol { margin-bottom: 0; padding-inline-start: 24px; }
 .section-heading { display: flex; justify-content: space-between; gap: 14px; align-items: center; }
 .section-heading h2 { margin: 0; }
 .action-row { display: flex; flex-wrap: wrap; justify-content: end; gap: 8px; }
