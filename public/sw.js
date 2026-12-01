@@ -1,5 +1,5 @@
 // Bump this name whenever any pre-cached application asset changes.
-const CACHE_NAME = 'offline-code-reader-v24';
+const CACHE_NAME = 'offline-code-reader-v25';
 const APP_FILES = [
   './', './index.html', './styles.css', './app.js', './i18n.js', './serial.js', './recognition.js', './photo-files.js', './event-bookmarklet.js', './manifest.webmanifest', './icon.svg',
   './vendor/tesseract/tesseract.min.js', './vendor/tesseract/worker.min.js', './vendor/lang-data/eng.traineddata.gz', './vendor/lang-data/serial_k2.traineddata.gz',

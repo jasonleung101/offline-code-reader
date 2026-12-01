@@ -112,8 +112,17 @@
     </main>
 
     <footer class="app-footer">
-      <span id="app-version"></span>
-      <span data-i18n="footer">On-device OCR · nothing is uploaded</span>
+      <div class="footer-meta">
+        <span id="app-version"></span>
+        <span data-i18n="footer">Unofficial app · Works offline · No data collection</span>
+      </div>
+      <details class="app-terms">
+        <summary data-i18n="termsTitle">Terms &amp; Conditions</summary>
+        <p data-i18n="termsPrivacy">After the initial download, the reader works offline. It processes photos and serial codes on your device. The reader does not collect or upload photos, serial codes, personal information, or usage data.</p>
+        <p data-i18n="termsUnofficial">This is an independent tool. It is not an official app and is not affiliated with or endorsed by forTUNE meets, ＝LOVE, or ≒JOY. If you choose to paste codes into the official registration site, that site’s terms and privacy policy apply.</p>
+        <p data-i18n="termsResponsibility">The reader is provided as is. Check all scanned codes against your tickets before registering. To the extent permitted by law, the developer is not responsible for errors, failed registrations, or losses arising from use of the reader.</p>
+      </details>
+      <p class="terms-acceptance" data-i18n="termsAcceptance">By using Offline Code Reader, you agree to these Terms &amp; Conditions.</p>
     </footer>
 
     <dialog id="crop-dialog" aria-labelledby="crop-title">
