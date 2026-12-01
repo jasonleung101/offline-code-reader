@@ -31,8 +31,8 @@ test('rescans a plausible partial locator instead of discarding a recoverable se
   assert.equal(shouldScanLocatorCrops([]), false);
 });
 
-test('retains exact 2/Z and 4/A glyph bounds for a focused recheck', () => {
-  const text = 'F4AU6RD6P6V72MKZ';
+test('retains exact 2/Z, 4/A, and 8/B glyph bounds for a focused recheck', () => {
+  const text = 'F4AU8BD6P6V72MKZ';
   const line = {
     ...serialLine,
     text,
@@ -46,6 +46,8 @@ test('retains exact 2/Z and 4/A glyph bounds for a focused recheck', () => {
   assert.deepEqual(locatorCrops([line], 600, 500)[0].ambiguousGlyphs, [
     { index: 1, value: '4', bbox: { x0: 10, y0: 10, x1: 18, y1: 30 } },
     { index: 2, value: 'A', bbox: { x0: 20, y0: 10, x1: 28, y1: 30 } },
+    { index: 4, value: '8', bbox: { x0: 40, y0: 10, x1: 48, y1: 30 } },
+    { index: 5, value: 'B', bbox: { x0: 50, y0: 10, x1: 58, y1: 30 } },
     { index: 12, value: '2', bbox: { x0: 120, y0: 10, x1: 128, y1: 30 } },
     { index: 15, value: 'Z', bbox: { x0: 150, y0: 10, x1: 158, y1: 30 } },
   ]);
@@ -84,12 +86,16 @@ test('recognizes the same physical row across passes, even if the read changes',
   assert.equal(sameSerialRow(original, { ...original, x0: 510, x1: 910 }), false);
 });
 
-test('checks both ambiguous pairs and respects a known ending', () => {
+test('checks all ambiguous pairs and respects a known ending', () => {
   assert.equal(ambiguousPair('A'), '4A');
   assert.equal(ambiguousPair('4'), '4A');
   assert.equal(ambiguousPair('2'), '2Z');
   assert.equal(ambiguousPair('Z'), '2Z');
-  assert.equal(ambiguousPair('B'), '');
+  assert.equal(ambiguousPair('8'), '8B');
+  assert.equal(ambiguousPair('B'), '8B');
+  assert.equal(ambiguousPair('C'), '');
+  assert.equal(glyphResolutionNeedsReview('F4AU8BD6P6V72MKZ', [{ index: 4, value: 'B' }]), true);
+  assert.equal(glyphResolutionNeedsReview('F4AU8BD6P6V72MKZ', [{ index: 4, value: '8' }]), false);
   assert.equal(glyphResolutionNeedsReview('F4MU6RD6P6V7NMK2', [{ index: 1, value: 'A' }]), true);
   assert.equal(glyphResolutionNeedsReview('F4MU6RD6P6V7NMK2', [{ index: 1, value: '4' }]), false);
 });

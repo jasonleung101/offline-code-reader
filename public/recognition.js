@@ -3,7 +3,7 @@
 export const ORIENTATIONS = [0];
 export const LOCATOR_MIN_LENGTH = 12;
 export const LOCATOR_MAX_LENGTH = 20;
-const AMBIGUOUS_PAIRS = ['2Z', '4A'];
+const AMBIGUOUS_PAIRS = ['2Z', '4A', '8B'];
 
 export function ambiguousPair(value) {
   return AMBIGUOUS_PAIRS.find((pair) => value.length === 1 && pair.includes(value)) ?? '';

@@ -109,6 +109,7 @@ function entryLabel(entry) {
   const agreement = entry.agreement === entry.passes ? t('allPasses', { passes: entry.passes }) : `${entry.agreement}/${entry.passes}`;
   if (entry.status === 'ready') return t('confirmed', { agreement, confidence: entry.confidence });
   if (entry.status === 'verified') return t('verified');
+  if (entry.areaRetryFailed) return t('areaRetryFailed');
   if (entry.formatMismatch) return t('mismatch');
   if (entry.ambiguityNeedsReview) return t('ambiguous');
   if (entry.code) return t('review', { agreement, confidence: entry.confidence });
@@ -163,6 +164,7 @@ function renderEntry(item, entry) {
   input.addEventListener('input', () => {
     const position = normalizeSerial(input.value.slice(0, input.selectionStart)).length;
     entry.code = normalizeSerial(input.value);
+    entry.areaRetryFailed = false;
     entry.status = isValidSerial(entry.code) ? 'verified' : 'review';
     const updated = renderEntry(item, entry);
     entryRow.replaceWith(updated);
@@ -200,6 +202,16 @@ function renderEntry(item, entry) {
       render();
     });
     actions.append(confirm);
+  }
+
+  if (entry.status === 'review' && entry.cropBounds) {
+    const rescan = document.createElement('button');
+    rescan.type = 'button';
+    rescan.className = 'secondary-button';
+    rescan.textContent = t('rescanArea');
+    rescan.disabled = state.scanning;
+    rescan.addEventListener('click', () => runScan(() => rescanSerialArea(item, entry)));
+    actions.append(rescan);
   }
 
   if (canCopySerial(entry)) {
@@ -532,14 +544,13 @@ async function readSerialRow(worker, photo, definition, options) {
   const crop = cropCanvas(photo, definition);
   const variants = buildVariants(crop);
   try {
-    const { endingHint, format, recovery } = options;
+    const { endingHint, format, recovery, areaRetry = false, previousCode } = options;
     const applyHint = (pass) => pass.map((read) => ({ ...read, text: applyEndingHint(read.text, endingHint) }));
     const passes = [];
-    for (const variant of variants) passes.push(applyHint(await scanSerialCrop(worker, variant)));
-    // Alternate segmentation can recover a missing read or a format mismatch.
+    for (const variant of variants) passes.push(applyHint(await scanSerialCrop(worker, variant, areaRetry)));
     const needsFormatRetry = format && !chooseCandidates(passes)
       .some((candidate) => candidate.trusted && matchesSerialFormat(candidate.code, format));
-    if (needsFormatRetry || (recovery && passes.every((pass) => !pass.length))) {
+    if (!areaRetry && (needsFormatRetry || (recovery && passes.every((pass) => !pass.length)))) {
       passes.push(applyHint(await scanSerialCrop(worker, crop, true)));
     }
 
@@ -578,8 +589,9 @@ async function readSerialRow(worker, photo, definition, options) {
     const unconfirmedGlyph = [...code.slice(0, code.length - endingHint.length)].some((value, index) =>
       ambiguousPair(value) && !checks.has(`${index}:${ambiguousPair(value)}`));
     const ambiguityNeedsReview = unconfirmedGlyph || glyphResolutionNeedsReview(code, resolutions, endingHint.length);
+    const changedRead = areaRetry && isValidSerial(previousCode) && code !== previousCode;
     const formatMismatch = Boolean(code) && !matchesSerialFormat(code, format);
-    const trusted = candidate?.trusted && !ambiguityNeedsReview && !formatMismatch;
+    const trusted = candidate?.trusted && !ambiguityNeedsReview && !changedRead && !formatMismatch;
     const lineBounds = definition.manual ? matchingReads.find((read) => read.bounds)?.bounds : null;
     const bounds = lineBounds ? {
       x0: definition.x + lineBounds.x0, x1: definition.x + lineBounds.x1,
@@ -587,6 +599,7 @@ async function readSerialRow(worker, photo, definition, options) {
     } : definition.bounds;
     return {
       ...candidate, code, ambiguityNeedsReview, formatMismatch, bounds,
+      cropBounds: { x: definition.x, y: definition.y, width: definition.width, height: definition.height },
       trusted: Boolean(trusted),
       status: trusted ? 'ready' : 'review',
       cropUrl: trusted ? '' : await canvasObjectUrl(crop),
@@ -784,6 +797,29 @@ async function selectCodeArea(item) {
     item.status = 'error';
     item.error = error || new ReaderError('imageOpen');
     render();
+  }
+}
+
+async function rescanSerialArea(item, entry) {
+  setProgress('readArea');
+  let photo;
+  try {
+    photo = drawOriented(await imageFromFile(item.file), item.rotation);
+    const updated = await readSerialRow(await getSerialWorker(), photo, {
+      ...entry.cropBounds, bounds: entry.bounds,
+    }, {
+      endingHint: state.endingHint, format: dom.serialFormat.value.toUpperCase(),
+      areaRetry: true, previousCode: entry.code,
+    });
+    if (updated) {
+      if (entry.cropUrl) URL.revokeObjectURL(entry.cropUrl);
+      Object.assign(entry, updated);
+    }
+    entry.areaRetryFailed = !updated;
+  } catch {
+    entry.areaRetryFailed = true;
+  } finally {
+    if (photo) photo.width = photo.height = 1;
   }
 }
 
