@@ -15,10 +15,10 @@
 
 * { box-sizing: border-box; }
 body { margin: 0; min-width: 320px; color: var(--ink); background: var(--paper); }
-button, input { font: inherit; }
+button, input, select { font: inherit; }
 button, label { -webkit-tap-highlight-color: transparent; }
 button { cursor: pointer; }
-button:focus-visible, input:focus-visible, label:has(input:focus-visible) { outline: 3px solid #0f4bc9; outline-offset: 3px; }
+button:focus-visible, input:focus-visible, select:focus-visible, label:has(input:focus-visible) { outline: 3px solid #0f4bc9; outline-offset: 3px; }
 
 .app-shell { max-width: 860px; margin: 0 auto; padding: max(24px, env(safe-area-inset-top)) 18px max(36px, env(safe-area-inset-bottom)); }
 .masthead { display: flex; align-items: start; justify-content: space-between; gap: 18px; padding: 18px 0 30px; }
@@ -28,6 +28,9 @@ h1 { margin-bottom: 8px; font-size: clamp(2rem, 8vw, 3.3rem); letter-spacing: -.
 h2 { margin-bottom: 7px; font-size: 1.18rem; letter-spacing: -.02em; }
 .lede, .upload-card p, .hint, .empty-state { color: var(--ink-soft); line-height: 1.5; }
 .lede { max-width: 530px; margin-bottom: 0; }
+.header-controls { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+.language-field { display: flex; align-items: center; gap: 8px; color: var(--ink-soft); font-size: .86rem; font-weight: 750; }
+.language-field select { min-height: 44px; padding: 6px 10px; border: 1px solid #b9c4d2; border-radius: 9px; color: var(--ink); background: #fff; }
 .privacy-chip { flex: none; margin-top: 4px; padding: 8px 10px; border: 1px solid #b8e3cc; border-radius: 999px; color: #075d35; background: #ecfdf3; font-size: .76rem; font-weight: 700; }
 .privacy-chip.is-online { color: #744200; border-color: #f3d29d; background: #fffaed; }
 
@@ -42,7 +45,7 @@ h2 { margin-bottom: 7px; font-size: 1.18rem; letter-spacing: -.02em; }
 .upload-actions { display: flex; flex-wrap: wrap; justify-content: end; gap: 8px; }
 .hint { grid-column: 1 / -1; font-size: .82rem; }
 .ending-hint-field { display: grid; grid-template-columns: auto minmax(88px, 120px); gap: 7px 10px; align-items: center; }
-.ending-hint-field label { font-size: .86rem; font-weight: 750; }.ending-hint-field label span { color: var(--ink-soft); font-weight: 600; }
+.ending-hint-field label { font-size: .86rem; font-weight: 750; }.ending-hint-field label span:last-child { color: var(--ink-soft); font-weight: 600; }
 .ending-hint-field input { min-height: 44px; padding: 8px 10px; border: 1px solid #b9c4d2; border-radius: 9px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 800; letter-spacing: .08em; text-align: center; text-transform: uppercase; }
 .ending-hint-field p { grid-column: 1 / -1; font-size: .76rem; }
 
@@ -85,7 +88,9 @@ button:disabled { cursor: not-allowed; opacity: .48; }
 #app-version { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
 
 @media (max-width: 600px) {
-  .masthead { display: block; }.privacy-chip { display: inline-flex; margin-top: 16px; }
+  .masthead { display: block; }
+  .header-controls { flex-direction: row; flex-wrap: wrap; align-items: center; margin-top: 16px; }
+  .privacy-chip { margin-top: 0; }
   .upload-card { grid-template-columns: 1fr; }.upload-card .primary-button, .upload-actions { width: 100%; }.upload-actions .secondary-button { flex: 1; }
   .ending-hint-field { grid-template-columns: 1fr minmax(88px, 120px); }
   .section-heading { align-items: start; flex-direction: column; }.action-row { justify-content: start; }

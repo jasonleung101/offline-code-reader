@@ -9,7 +9,7 @@ test('permits local WebAssembly and avoids a blob OCR worker', async () => {
   ]);
   assert.match(html, /script-src 'self' 'wasm-unsafe-eval'/);
   assert.match(app, /workerBlobURL: false/);
-  assert.match(app, /OCR startup timed out after/);
+  assert.match(app, /new ReaderError\('timeout'/);
 });
 
 test('stages photos for a user-selected orientation before OCR starts', async () => {
@@ -19,6 +19,6 @@ test('stages photos for a user-selected orientation before OCR starts', async ()
   ]);
   assert.match(html, /id="start-scan-button"/);
   assert.match(app, /status: 'staged'/);
-  assert.match(app, /rotate\.textContent = 'Rotate 90°'/);
+  assert.match(app, /rotate\.textContent = t\('rotate'\)/);
   assert.match(app, /dom\.startScan\.addEventListener\('click'/);
 });

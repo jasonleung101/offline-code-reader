@@ -1,8 +1,17 @@
 import { applyEndingHint, buildCsv, canConfirmSerial, canCopySerial, chooseCandidates, isValidSerial, matchesSerialFormat, normalizeEndingHint, normalizeSerial } from './serial.js';
 import { snapshotSelectedImages } from './photo-files.js';
+import { getLanguage, saveLanguage, translate } from './i18n.js';
 import { ambiguousPair, ambiguousSymbols, chooseUniqueCandidates, compareCandidates, glyphResolutionNeedsReview, locatorCrops, sameSerialRow } from './recognition.js';
 
-export const APP_VERSION = '0.5.0';
+export const APP_VERSION = '0.5.2';
+
+const LOCATOR_PROFILES = {
+  initial: { psm: '11', threshold: '0' },
+  recovery: { psm: '11', threshold: '2' },
+  targeted: { psm: '6', threshold: '2' },
+  adaptiveOtsu: { psm: '11', threshold: '1' },
+};
+const RECOVERY_MODES = ['recovery', 'targeted', 'adaptiveOtsu'];
 
 const OCR_START_TIMEOUT_MS = 30000;
 const SERIAL_WHITELIST = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
@@ -10,10 +19,28 @@ const LOCATOR_MODEL_LANGUAGE = 'eng';
 const SERIAL_MODEL_LANGUAGE = 'serial_k2';
 const state = {
   items: [], locatorWorkerPromise: null, serialWorkerPromise: null, endingHint: '', scanning: false,
+  language: getLanguage(), progress: null, cacheUnavailable: false,
 };
+
+const t = (key, values) => translate(state.language, key, values);
+
+class ReaderError extends Error {
+  constructor(key, values, cause) {
+    super(key, { cause });
+    this.key = key;
+    this.values = values;
+  }
+}
+
+function errorText(error) {
+  if (!(error instanceof ReaderError)) return error.message || String(error);
+  const values = error.cause ? { ...error.values, reason: errorText(error.cause) } : error.values;
+  return t(error.key, values);
+}
 
 const dom = {
   photoInput: document.querySelector('#photo-input'),
+  language: document.querySelector('#language-select'),
   endingHint: document.querySelector('#ending-hint'),
   serialFormat: document.querySelector('#serial-format'),
   startScan: document.querySelector('#start-scan-button'),
@@ -36,15 +63,24 @@ function getItem(id) {
   return state.items.find((item) => item.id === id);
 }
 
-function setProgress(text, percent = 0, count = '') {
+function setProgress(key, percent = 0, count = '', attempt = 0) {
+  state.progress = { key, count, attempt };
   dom.progressSection.hidden = false;
-  dom.progressText.textContent = text;
-  dom.progressCount.textContent = count;
+  updateProgressLabels();
   dom.progressBar.style.width = `${Math.max(0, Math.min(100, percent))}%`;
   dom.progressTrack.setAttribute('aria-valuenow', String(Math.round(percent)));
 }
 
+function updateProgressLabels() {
+  if (!state.progress) return;
+  const { key, count, attempt } = state.progress;
+  const attemptLabel = attempt ? t('attempt', { number: attempt, total: RECOVERY_MODES.length }) : '';
+  dom.progressText.textContent = t(key);
+  dom.progressCount.textContent = [attemptLabel, count].filter(Boolean).join(' · ');
+}
+
 function clearProgress() {
+  state.progress = null;
   dom.progressSection.hidden = true;
   dom.progressText.textContent = '';
 }
@@ -61,26 +97,26 @@ function exportRows() {
 }
 
 function photoStatusLabel(item) {
-  if (item.status === 'staged') return 'Ready to scan';
-  if (item.status === 'processing') return 'Reading';
-  if (item.status === 'error') return 'Could not read';
+  if (item.status === 'staged') return t('ready');
+  if (item.status === 'processing') return t('reading');
+  if (item.status === 'error') return t('unreadable');
   const found = foundRowCount(item);
-  return `${found} code${found === 1 ? '' : 's'} found`;
+  return t(found === 1 ? 'codeFound' : 'codesFound', { count: found });
 }
 
 function entryLabel(entry) {
-  const agreement = entry.agreement === entry.passes ? `all ${entry.passes}` : `${entry.agreement}/${entry.passes}`;
-  if (entry.status === 'ready') return `Confirmed by ${agreement} crop passes · average confidence ${entry.confidence}%`;
-  if (entry.status === 'verified') return 'Confirmed by you';
-  if (entry.formatMismatch) return 'This read conflicts with the expected letter and digit positions.';
-  if (entry.ambiguityNeedsReview) return 'A 2/Z or 4/A recheck did not confirm the read. Please check the crop.';
-  if (entry.code) return `Found in ${agreement} pass${entry.passes === 1 ? '' : 'es'} (${entry.confidence}% confidence). Please check it.`;
-  return 'Enter the printed code.';
+  const agreement = entry.agreement === entry.passes ? t('allPasses', { passes: entry.passes }) : `${entry.agreement}/${entry.passes}`;
+  if (entry.status === 'ready') return t('confirmed', { agreement, confidence: entry.confidence });
+  if (entry.status === 'verified') return t('verified');
+  if (entry.formatMismatch) return t('mismatch');
+  if (entry.ambiguityNeedsReview) return t('ambiguous');
+  if (entry.code) return t('review', { agreement, confidence: entry.confidence });
+  return t('enterCode');
 }
 
 function render() {
   const hasItems = state.items.length > 0;
-  dom.resultsTitle.textContent = hasItems ? `${state.items.length} photo${state.items.length === 1 ? '' : 's'} in this batch` : 'No photos yet';
+  dom.resultsTitle.textContent = hasItems ? t(state.items.length === 1 ? 'onePhoto' : 'manyPhotos', { count: state.items.length }) : t('noPhotos');
   dom.emptyState.hidden = hasItems;
   updateResultControls();
   dom.clear.disabled = !hasItems || state.scanning;
@@ -103,7 +139,7 @@ function foundRowCount(item) {
 function updateCountMessage(item, message) {
   const found = foundRowCount(item);
   message.hidden = !item.expectedCount || found === item.expectedCount;
-  message.textContent = message.hidden ? '' : `Expected ${item.expectedCount} codes. Found ${found} rows with a full read. Check the photo for missing or extra rows.`;
+  message.textContent = message.hidden ? '' : t('countMismatch', { expected: item.expectedCount, found });
 }
 
 function renderEntry(item, entry) {
@@ -120,8 +156,8 @@ function renderEntry(item, entry) {
   input.spellcheck = false;
   input.disabled = state.scanning;
   input.value = entry.code;
-  input.placeholder = '16-CHARACTER CODE';
-  input.setAttribute('aria-label', `Serial code ${item.codes.indexOf(entry) + 1} for ${item.file.name}`);
+  input.placeholder = t('codePlaceholder');
+  input.setAttribute('aria-label', t('codeLabel', { number: item.codes.indexOf(entry) + 1, name: item.file.name }));
   input.setAttribute('aria-invalid', String(entry.code.length > 0 && !isValidSerial(entry.code)));
   input.addEventListener('input', () => {
     const position = normalizeSerial(input.value.slice(0, input.selectionStart)).length;
@@ -142,7 +178,7 @@ function renderEntry(item, entry) {
   if (preview) {
     preview.className = 'serial-crop';
     preview.src = entry.cropUrl;
-    preview.alt = `High-resolution serial crop for ${item.file.name}`;
+    preview.alt = t('cropAlt', { name: item.file.name });
   }
 
   const detail = document.createElement('div');
@@ -156,7 +192,7 @@ function renderEntry(item, entry) {
     const confirm = document.createElement('button');
     confirm.type = 'button';
     confirm.className = 'primary-button';
-    confirm.textContent = 'Confirm code';
+    confirm.textContent = t('confirmCode');
     confirm.disabled = state.scanning;
     confirm.addEventListener('click', () => {
       entry.status = 'verified';
@@ -169,8 +205,8 @@ function renderEntry(item, entry) {
     const copy = document.createElement('button');
     copy.type = 'button';
     copy.className = 'secondary-button';
-    copy.textContent = 'Copy code';
-    copy.addEventListener('click', () => copyText(entry.code, copy, 'Copy code'));
+    copy.textContent = t('copyCode');
+    copy.addEventListener('click', () => copyText(entry.code, copy, 'copyCode'));
     actions.append(copy);
   }
 
@@ -187,7 +223,7 @@ function renderItem(item) {
   const image = document.createElement('img');
   image.className = 'thumbnail';
   image.src = item.previewUrl;
-  image.alt = `Photo: ${item.file.name}`;
+  image.alt = t('photoAlt', { name: item.file.name });
   row.append(image);
 
   const main = document.createElement('div');
@@ -207,14 +243,18 @@ function renderItem(item) {
 
   const countField = document.createElement('label');
   countField.className = 'expected-count';
-  countField.textContent = 'Expected codes (optional)';
+  countField.textContent = t('expected');
   const countInput = document.createElement('input');
   countInput.type = 'number';
   countInput.min = '1';
   countInput.step = '1';
-  countInput.setAttribute('aria-label', `Expected codes for ${item.file.name} (optional)`);
-  countInput.value = item.expectedCount ?? '';
+  countInput.setAttribute('aria-label', t('expectedLabel', { name: item.file.name }));
+  countInput.value = item.expectedCountInput ?? '';
   countInput.disabled = state.scanning;
+  const updateCountValidity = () => {
+    countInput.setCustomValidity(countInput.value && !Number.isSafeInteger(countInput.valueAsNumber) ? t('wholeCount') : '');
+  };
+  updateCountValidity();
   countField.append(countInput);
   const countMessage = document.createElement('p');
   countMessage.className = 'result-detail count-message';
@@ -222,7 +262,8 @@ function renderItem(item) {
   if (item.status === 'ok' || item.status === 'error') updateCountMessage(item, countMessage);
   countInput.addEventListener('input', () => {
     const count = countInput.valueAsNumber;
-    countInput.setCustomValidity(countInput.value && !Number.isSafeInteger(count) ? 'Enter a whole code count.' : '');
+    item.expectedCountInput = countInput.value;
+    updateCountValidity();
     item.expectedCount = countInput.validity.valid && count > 0 ? count : null;
     if (item.status === 'ok' || item.status === 'error') updateCountMessage(item, countMessage);
   });
@@ -231,7 +272,7 @@ function renderItem(item) {
   if (item.status === 'error') {
     const detail = document.createElement('div');
     detail.className = 'result-detail';
-    detail.textContent = item.error || 'Try a clearer photo or rescan.';
+    detail.textContent = item.error ? errorText(item.error) : t('clearerPhoto');
     main.append(detail);
   }
 
@@ -247,11 +288,11 @@ function renderItem(item) {
   if (item.status === 'staged') {
     const orientation = document.createElement('span');
     orientation.className = 'result-detail';
-    orientation.textContent = item.rotation ? `${item.rotation}° selected before scan` : 'Image orientation selected';
+    orientation.textContent = item.rotation ? t('selectedAngle', { angle: item.rotation }) : t('selectedOrientation');
     const rotate = document.createElement('button');
     rotate.type = 'button';
     rotate.className = 'secondary-button';
-    rotate.textContent = 'Rotate 90°';
+    rotate.textContent = t('rotate');
     rotate.disabled = state.scanning;
     rotate.addEventListener('click', () => {
       item.rotation = ((item.rotation || 0) + 90) % 360;
@@ -262,19 +303,25 @@ function renderItem(item) {
     const retry = document.createElement('button');
     retry.type = 'button';
     retry.className = 'secondary-button';
-    retry.textContent = item.status === 'error' && !item.codes.length ? 'Retry scan' : 'Re-scan photo';
+    retry.textContent = item.status === 'error' && !item.codes.length ? t('retry') : t('rescan');
     retry.disabled = state.scanning;
     retry.addEventListener('click', () => runScan(() => processItem(item)));
+    const recover = document.createElement('button');
+    recover.type = 'button';
+    recover.className = 'primary-button';
+    recover.textContent = t('findMissing');
+    recover.disabled = state.scanning;
+    recover.addEventListener('click', () => runScan(() => processItem(item, true)));
     const manual = document.createElement('button');
     manual.type = 'button';
     manual.className = 'secondary-button';
-    manual.textContent = 'Select code area';
+    manual.textContent = t('selectArea');
     manual.disabled = state.scanning;
     manual.addEventListener('click', () => selectCodeArea(item));
     const changeOrientation = document.createElement('button');
     changeOrientation.type = 'button';
     changeOrientation.className = 'secondary-button';
-    changeOrientation.textContent = 'Change orientation';
+    changeOrientation.textContent = t('orientation');
     changeOrientation.disabled = state.scanning;
     changeOrientation.addEventListener('click', () => {
       revokeCodePreviews(item);
@@ -282,7 +329,7 @@ function renderItem(item) {
       item.status = 'staged';
       render();
     });
-    actions.append(retry, changeOrientation, manual);
+    actions.append(recover, retry, changeOrientation, manual);
   }
   main.append(actions);
 
@@ -295,7 +342,7 @@ function imageFromFile(file) {
     const image = new Image();
     const url = URL.createObjectURL(file);
     image.onload = () => { URL.revokeObjectURL(url); resolve(image); };
-    image.onerror = () => { URL.revokeObjectURL(url); reject(new Error('This image could not be opened.')); };
+    image.onerror = () => { URL.revokeObjectURL(url); reject(new ReaderError('imageOpen')); };
     image.src = url;
   });
 }
@@ -353,10 +400,10 @@ function buildVariants(source) {
   return [source, grayscale];
 }
 
-function withTimeout(promise, timeoutMs, message) {
+function withTimeout(promise, timeoutMs, error) {
   let timeoutId;
   const timeout = new Promise((_, reject) => {
-    timeoutId = window.setTimeout(() => reject(new Error(message)), timeoutMs);
+    timeoutId = window.setTimeout(() => reject(error), timeoutMs);
   });
   return Promise.race([promise, timeout]).finally(() => window.clearTimeout(timeoutId));
 }
@@ -371,7 +418,7 @@ async function getWorker(workerPromiseKey, language, initialPsm) {
       workerBlobURL: false,
       logger: ({ progress }) => {
         const percent = Math.round((progress || 0) * 100);
-        setProgress('Reading serial codes locally…', percent);
+        setProgress('localReading', percent);
       },
     }).then(async (worker) => {
       await worker.setParameters({
@@ -385,10 +432,10 @@ async function getWorker(workerPromiseKey, language, initialPsm) {
     state[workerPromiseKey] = withTimeout(
       workerStartup,
       OCR_START_TIMEOUT_MS,
-      `OCR startup timed out after ${Math.round(OCR_START_TIMEOUT_MS / 1000)} seconds. Reload the app and try again.`,
+      new ReaderError('timeout', { seconds: Math.round(OCR_START_TIMEOUT_MS / 1000) }),
     ).catch((error) => {
       state[workerPromiseKey] = null;
-      throw new Error(`Offline OCR could not start: ${error.message || error}`);
+      throw new ReaderError('startupError', undefined, error);
     });
   }
   return state[workerPromiseKey];
@@ -402,11 +449,12 @@ function getSerialWorker() {
   return getWorker('serialWorkerPromise', SERIAL_MODEL_LANGUAGE, '13');
 }
 
-async function scanPass(worker, canvas, recovery = false) {
+async function scanPass(worker, canvas, mode) {
+  const { psm, threshold } = LOCATOR_PROFILES[mode];
   await worker.setParameters({
     tessedit_char_whitelist: SERIAL_WHITELIST,
-    tessedit_pageseg_mode: '11',
-    thresholding_method: recovery ? '2' : '0',
+    tessedit_pageseg_mode: psm,
+    thresholding_method: threshold,
   });
   const result = await worker.recognize(canvas, {}, { text: true, blocks: true });
   return result.data.lines ?? [];
@@ -421,7 +469,12 @@ async function scanSerialCrop(worker, canvas, singleLine = false) {
   const code = normalizeSerial(result.data.text);
   if (!isValidSerial(code)) return [];
   const line = result.data.lines?.find((entry) => normalizeSerial(entry.text) === code);
-  return [{ text: code, confidence: Math.round(result.data.confidence), glyphs: line ? ambiguousSymbols(line) : [] }];
+  return [{
+    text: code,
+    confidence: Math.round(result.data.confidence),
+    glyphs: line ? ambiguousSymbols(line) : [],
+    bounds: line?.bbox,
+  }];
 }
 
 function glyphCrop(source, glyph) {
@@ -478,13 +531,14 @@ async function readSerialRow(worker, photo, definition, options) {
   const crop = cropCanvas(photo, definition);
   const variants = buildVariants(crop);
   try {
-    const { endingHint, format } = options;
+    const { endingHint, format, recovery } = options;
     const applyHint = (pass) => pass.map((read) => ({ ...read, text: applyEndingHint(read.text, endingHint) }));
     const passes = [];
     for (const variant of variants) passes.push(applyHint(await scanSerialCrop(worker, variant)));
-    // A different line segmentation can recover a format mismatch for review.
-    if (format && !chooseCandidates(passes)
-      .some((candidate) => candidate.trusted && matchesSerialFormat(candidate.code, format))) {
+    // Alternate segmentation can recover a missing read or a format mismatch.
+    const needsFormatRetry = format && !chooseCandidates(passes)
+      .some((candidate) => candidate.trusted && matchesSerialFormat(candidate.code, format));
+    if (needsFormatRetry || (recovery && passes.every((pass) => !pass.length))) {
       passes.push(applyHint(await scanSerialCrop(worker, crop, true)));
     }
 
@@ -511,8 +565,9 @@ async function readSerialRow(worker, photo, definition, options) {
     };
     // Crop glyphs map directly to the chosen read. The locator can supply a
     // competing glyph at the same position when its full read is aligned.
-    const matchingPass = passes.flat().find((read) => read.text === code && read.glyphs.length);
-    if (matchingPass) addChecks(matchingPass.glyphs, crop);
+    const matchingReads = passes.flat().filter((read) => read.text === code);
+    const glyphRead = matchingReads.find((read) => read.glyphs.length);
+    if (glyphRead) addChecks(glyphRead.glyphs, crop);
     if (isValidSerial(locatorCode)) addChecks(definition.ambiguousGlyphs, photo);
 
     const resolutions = [];
@@ -524,9 +579,13 @@ async function readSerialRow(worker, photo, definition, options) {
     const ambiguityNeedsReview = unconfirmedGlyph || glyphResolutionNeedsReview(code, resolutions, endingHint.length);
     const formatMismatch = Boolean(code) && !matchesSerialFormat(code, format);
     const trusted = candidate?.trusted && !ambiguityNeedsReview && !formatMismatch;
+    const lineBounds = definition.manual ? matchingReads.find((read) => read.bounds)?.bounds : null;
+    const bounds = lineBounds ? {
+      x0: definition.x + lineBounds.x0, x1: definition.x + lineBounds.x1,
+      y0: definition.y + lineBounds.y0, y1: definition.y + lineBounds.y1,
+    } : definition.bounds;
     return {
-      ...candidate, code, ambiguityNeedsReview, formatMismatch,
-      bounds: definition.bounds,
+      ...candidate, code, ambiguityNeedsReview, formatMismatch, bounds,
       trusted: Boolean(trusted),
       status: trusted ? 'ready' : 'review',
       cropUrl: trusted ? '' : await canvasObjectUrl(crop),
@@ -539,16 +598,38 @@ async function readSerialRow(worker, photo, definition, options) {
   }
 }
 
-async function scanPhotoRows(item, photo, recovery) {
-  setProgress(recovery ? 'Looking for missed serial rows…' : 'Locating serial rows…');
-  const locator = await getLocatorWorker();
-  const crops = locatorCrops(await scanPass(locator, photo, recovery), photo.width, photo.height, recovery);
-  const options = { endingHint: state.endingHint, format: dom.serialFormat.value.toUpperCase() };
-  for (const [index, definition] of crops.entries()) {
-    if (recovery && item.codes.some((entry) => entry.code && sameSerialRow(entry.bounds, definition.bounds))) continue;
-    setProgress('Reading serial rows…', (index / crops.length) * 100, `${index + 1}/${crops.length}`);
-    const entry = await readSerialRow(await getSerialWorker(), photo, definition, options);
-    if (entry) storeSerialRow(item, entry);
+function maskSerialRow(context, { x0, y0, x1, y1 }) {
+  context.fillStyle = '#fff';
+  context.fillRect(Math.floor(x0), Math.floor(y0), Math.ceil(x1) - Math.floor(x0), Math.ceil(y1) - Math.floor(y0));
+}
+
+async function scanPhotoRows(item, photo, mode, attempt = 0) {
+  const recovery = mode !== 'initial';
+  setProgress(recovery ? 'locateMissed' : 'locate', 0, '', attempt);
+  const source = recovery ? cloneCanvas(photo) : photo;
+  try {
+    const context = recovery ? source.getContext('2d') : null;
+    if (context) {
+      for (const entry of item.codes) {
+        if (isValidSerial(entry.code)) maskSerialRow(context, entry.bounds);
+      }
+    }
+
+    const locator = await getLocatorWorker();
+    const lines = await scanPass(locator, source, mode);
+    const crops = locatorCrops(lines, source.width, source.height, recovery);
+    const options = { endingHint: state.endingHint, format: dom.serialFormat.value.toUpperCase(), recovery };
+    for (const [index, definition] of crops.entries()) {
+      if (item.codes.some((entry) => isValidSerial(entry.code) && sameSerialRow(entry.bounds, definition.bounds))) continue;
+      setProgress('readRows', (index / crops.length) * 100, `${index + 1}/${crops.length}`, attempt);
+      const entry = await readSerialRow(await getSerialWorker(), source, definition, options);
+      if (entry) {
+        storeSerialRow(item, entry);
+        if (context) maskSerialRow(context, entry.bounds);
+      }
+    }
+  } finally {
+    if (recovery) source.width = source.height = 1;
   }
 }
 
@@ -568,23 +649,32 @@ function storeSerialRow(item, entry) {
   item.codes.sort((left, right) => left.bounds.y0 - right.bounds.y0 || left.bounds.x0 - right.bounds.x0);
 }
 
-async function processItem(item) {
+async function processItem(item, missingOnly = false) {
   item.status = 'processing';
   item.error = '';
-  revokeCodePreviews(item);
-  item.codes = [];
+  if (!missingOnly) {
+    revokeCodePreviews(item);
+    item.codes = [];
+  }
   render();
   let photo;
   try {
     photo = drawOriented(await imageFromFile(item.file), item.rotation);
-    await scanPhotoRows(item, photo, false);
-    const found = foundRowCount(item);
-    if (!found || (item.expectedCount && found < item.expectedCount)) await scanPhotoRows(item, photo, true);
+    if (missingOnly) {
+      await scanPhotoRows(item, photo, 'targeted');
+    } else {
+      await scanPhotoRows(item, photo, 'initial');
+      const target = item.expectedCount ?? 1;
+      for (const [index, mode] of RECOVERY_MODES.entries()) {
+        if (foundRowCount(item) >= target) break;
+        await scanPhotoRows(item, photo, mode, index + 1);
+      }
+    }
     item.status = item.codes.length ? 'ok' : 'error';
-    if (!item.codes.length) item.error = 'No 16-character serial codes were detected in this photo.';
+    if (!item.codes.length) item.error = new ReaderError('noCodes');
   } catch (error) {
     item.status = 'error';
-    item.error = error.message || 'The image could not be processed.';
+    item.error = error || new ReaderError('imageProcessing');
   } finally {
     if (photo) {
       photo.width = 1;
@@ -671,13 +761,13 @@ async function selectCodeArea(item) {
     if (signal.aborted) return;
     dialog.close();
     item.status = 'error';
-    item.error = error.message || 'This photo could not be opened.';
+    item.error = error || new ReaderError('imageOpen');
     render();
   }
 }
 
 async function scanSelectedArea(item, photo, definition) {
-  setProgress('Reading the selected serial area…');
+  setProgress('readArea');
   try {
     const entry = await readSerialRow(await getSerialWorker(), photo, definition, {
       endingHint: state.endingHint, format: dom.serialFormat.value.toUpperCase(),
@@ -687,7 +777,7 @@ async function scanSelectedArea(item, photo, definition) {
     item.error = '';
   } catch (error) {
     item.status = 'error';
-    item.error = error.message || 'The selected area could not be read.';
+    item.error = error || new ReaderError('areaError');
   } finally {
     photo.width = photo.height = 1;
   }
@@ -726,22 +816,22 @@ function downloadCsv() {
   URL.revokeObjectURL(url);
 }
 
-async function copyText(text, button, defaultLabel) {
+async function copyText(text, button, labelKey) {
   try {
     await navigator.clipboard.writeText(text);
-    button.textContent = 'Copied';
-    setTimeout(() => { button.textContent = defaultLabel; }, 1800);
+    button.textContent = t('copied');
+    setTimeout(() => { button.textContent = t(labelKey); }, 1800);
   } catch {
-    window.prompt('Copy this code:', text);
+    window.prompt(t('copyPrompt'), text);
   }
 }
 
 function copyCodes() {
-  return copyText(exportRows().map((row) => row.code).join('\n'), dom.copy, 'Copy codes');
+  return copyText(exportRows().map((row) => row.code).join('\n'), dom.copy, 'copyCodes');
 }
 
 function clearBatch() {
-  if (!state.items.length || !window.confirm('Clear all photos and results from this active batch?')) return;
+  if (!state.items.length || !window.confirm(t('clearPrompt'))) return;
   state.items.forEach((item) => {
     URL.revokeObjectURL(item.previewUrl);
     revokeCodePreviews(item);
@@ -754,9 +844,32 @@ function clearBatch() {
 
 function updateConnectionStatus() {
   const cached = Boolean(navigator.serviceWorker?.controller);
-  dom.status.textContent = cached ? 'On-device · offline cache ready' : 'On-device · initial download needed';
+  const status = cached ? 'cacheReady' : state.cacheUnavailable ? 'cacheUnavailable' : 'downloadNeeded';
+  dom.status.textContent = t(status);
   dom.status.classList.toggle('is-online', !cached && navigator.onLine);
 }
+
+function applyLanguage() {
+  document.documentElement.lang = state.language;
+  for (const element of document.querySelectorAll('[data-i18n]')) {
+    element.textContent = t(element.dataset.i18n);
+  }
+  for (const element of document.querySelectorAll('[data-i18n-placeholder]')) {
+    element.placeholder = t(element.dataset.i18nPlaceholder);
+  }
+  const description = document.querySelector('[data-i18n-content]');
+  description.content = t(description.dataset.i18nContent);
+  updateConnectionStatus();
+  updateProgressLabels();
+  render();
+}
+
+dom.language.value = state.language;
+dom.language.addEventListener('change', () => {
+  state.language = dom.language.value;
+  saveLanguage(state.language);
+  applyLanguage();
+});
 
 dom.photoInput.addEventListener('change', (event) => {
   const files = snapshotSelectedImages(event.target.files);
@@ -792,11 +905,11 @@ dom.version.textContent = `v${APP_VERSION}`;
 
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('./sw.js').then(updateConnectionStatus).catch(() => {
-    dom.status.textContent = 'On-device · install cache unavailable';
+    state.cacheUnavailable = true;
+    updateConnectionStatus();
   });
   navigator.serviceWorker.addEventListener('controllerchange', updateConnectionStatus);
 }
 window.addEventListener('online', updateConnectionStatus);
 window.addEventListener('offline', updateConnectionStatus);
-updateConnectionStatus();
-render();
+applyLanguage();

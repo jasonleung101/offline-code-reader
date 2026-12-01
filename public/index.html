@@ -4,51 +4,61 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="theme-color" content="#172033">
-    <meta name="description" content="Read fixed-format serial codes from photos without uploading them.">
+    <meta name="description" data-i18n-content="description" content="Read fixed-format serial codes from photos without uploading them.">
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self'; img-src 'self' blob: data:; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'">
     <link rel="manifest" href="./manifest.webmanifest">
     <link rel="icon" href="./icon.svg" type="image/svg+xml">
     <link rel="stylesheet" href="./styles.css">
-    <title>Offline Code Reader</title>
+    <title data-i18n="title">Offline Code Reader</title>
   </head>
   <body>
     <main class="app-shell">
       <header class="masthead">
         <div>
-          <p class="eyebrow">PRIVATE, ON-DEVICE OCR</p>
-          <h1>Offline Code Reader</h1>
-          <p class="lede">Read 16-character printed serials from your photos. Nothing is uploaded.</p>
+          <p class="eyebrow" data-i18n="privacy">PRIVATE, ON-DEVICE OCR</p>
+          <h1 data-i18n="title">Offline Code Reader</h1>
+          <p class="lede" data-i18n="lede">Read 16-character printed serials from your photos. Nothing is uploaded.</p>
         </div>
-        <output id="connection-status" class="privacy-chip" aria-live="polite">Checking offline cache…</output>
+        <div class="header-controls">
+          <label class="language-field">
+            <span data-i18n="language">Language</span>
+            <select id="language-select">
+              <option value="en" lang="en">English</option>
+              <option value="ja" lang="ja">日本語</option>
+              <option value="zh-Hant" lang="zh-Hant">繁體中文</option>
+            </select>
+          </label>
+          <output id="connection-status" class="privacy-chip" aria-live="polite">Checking offline cache…</output>
+        </div>
       </header>
 
       <section class="upload-card" aria-labelledby="add-photos-title">
         <div>
-          <h2 id="add-photos-title">Add code photos</h2>
-          <p>Photos can contain one or more 16-character serial codes, anywhere in the frame. QR codes are ignored.</p>
+          <h2 id="add-photos-title" data-i18n="addPhotos">Add code photos</h2>
+          <p data-i18n="photoHelp">Photos can contain one or more 16-character serial codes, anywhere in the frame. QR codes are ignored.</p>
         </div>
         <div class="ending-hint-field">
-          <label for="ending-hint">Known ending <span>(optional)</span></label>
-          <input id="ending-hint" type="text" inputmode="text" maxlength="2" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="2 or K2" aria-describedby="ending-hint-help">
-          <p id="ending-hint-help">Set one or two known final characters before scanning. Change it, then re-scan existing photos.</p>
+          <label for="ending-hint"><span data-i18n="ending">Known ending</span> <span data-i18n="optional">(optional)</span></label>
+          <input id="ending-hint" type="text" inputmode="text" maxlength="2" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="2 or K2" data-i18n-placeholder="endingPlaceholder" aria-describedby="ending-hint-help">
+          <p id="ending-hint-help" data-i18n="endingHelp">Set one or two known final characters before scanning. Change it, then re-scan existing photos.</p>
         </div>
         <div class="ending-hint-field">
-          <label for="serial-format">Character pattern <span>(optional)</span></label>
+          <label for="serial-format"><span data-i18n="pattern">Character pattern</span> <span data-i18n="optional">(optional)</span></label>
           <input id="serial-format" type="text" maxlength="16" pattern="[LlDd?]{16}" size="16" autocapitalize="characters" autocomplete="off" spellcheck="false" aria-describedby="serial-format-help">
-          <p id="serial-format-help">For a known format, enter 16 positions. Use L for letter, D for digit, and ? for either.</p>
+          <p id="serial-format-help" data-i18n="patternHelp">For a known format, enter 16 positions. Use L for letter, D for digit, and ? for either.</p>
         </div>
         <div class="upload-actions">
           <label class="primary-button" for="photo-input">
-            <span>Select photos</span>
+            <span data-i18n="selectPhotos">Select photos</span>
             <input id="photo-input" type="file" accept="image/*" multiple>
           </label>
-          <button id="start-scan-button" class="secondary-button" type="button" disabled>Start scan</button>
+          <button id="start-scan-button" data-i18n="startScan" class="secondary-button" type="button" disabled>Start scan</button>
         </div>
-        <p class="hint">Rotate any sideways photo in the staged list, then choose Start scan. This release uses a K2-tuned reader for K2-ending serial crops. The first run downloads OCR files once; later use works offline.</p>
+        <p class="hint" data-i18n="scanHint">Rotate any sideways photo in the staged list, then choose Start scan. This release uses a K2-tuned reader for K2-ending serial crops. The first run downloads OCR files once; later use works offline.</p>
       </section>
 
       <section id="progress-section" class="progress-section" hidden aria-live="polite">
-        <div class="progress-label"><span id="progress-text">Preparing OCR…</span><span id="progress-count"></span></div>
+        <div class="progress-label"><span id="progress-text" data-i18n="preparing">Preparing OCR…</span><span id="progress-count"></span></div>
         <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
           <div id="progress-bar" class="progress-bar"></div>
         </div>
@@ -57,39 +67,39 @@
       <section class="results-section" aria-labelledby="results-title">
         <div class="section-heading">
           <div>
-            <p class="eyebrow">BATCH RESULTS</p>
-            <h2 id="results-title">No photos yet</h2>
+            <p class="eyebrow" data-i18n="batch">BATCH RESULTS</p>
+            <h2 id="results-title" data-i18n="noPhotos">No photos yet</h2>
           </div>
           <div class="action-row">
-            <button id="copy-button" class="secondary-button" type="button" disabled>Copy codes</button>
-            <button id="export-button" class="secondary-button" type="button" disabled>Export CSV</button>
-            <button id="clear-button" class="text-button" type="button" disabled>Clear batch</button>
+            <button id="copy-button" data-i18n="copyCodes" class="secondary-button" type="button" disabled>Copy codes</button>
+            <button id="export-button" data-i18n="exportCsv" class="secondary-button" type="button" disabled>Export CSV</button>
+            <button id="clear-button" data-i18n="clearBatch" class="text-button" type="button" disabled>Clear batch</button>
           </div>
         </div>
-        <p id="empty-state" class="empty-state">Each image remains on this device. Codes that are not safely confirmed by repeated scans will ask for your review.</p>
+        <p id="empty-state" data-i18n="empty" class="empty-state">Each image remains on this device. Codes that are not safely confirmed by repeated scans will ask for your review.</p>
         <ol id="results-list" class="results-list" aria-live="polite"></ol>
       </section>
     </main>
 
     <footer class="app-footer">
       <span id="app-version"></span>
-      <span>On-device OCR · nothing is uploaded</span>
+      <span data-i18n="footer">On-device OCR · nothing is uploaded</span>
     </footer>
 
     <dialog id="crop-dialog" aria-labelledby="crop-title">
       <form method="dialog">
-        <h2 id="crop-title">Select one serial</h2>
-        <p id="crop-help">Drag around one code, leaving a small margin. Or enter the box edges as percentages of the photo.</p>
+        <h2 id="crop-title" data-i18n="cropTitle">Select one serial</h2>
+        <p id="crop-help" data-i18n="cropHelp">Drag around one code, leaving a small margin. Or enter the box edges as percentages of the photo.</p>
         <canvas id="crop-preview" aria-describedby="crop-help"></canvas>
         <div id="crop-edges">
-          <label>Left <input type="number" min="0" max="99.9" step="0.1" required value="0"></label>
-          <label>Top <input type="number" min="0" max="99.9" step="0.1" required value="0"></label>
-          <label>Right <input type="number" min="0.1" max="100" step="0.1" required value="100"></label>
-          <label>Bottom <input type="number" min="0.1" max="100" step="0.1" required value="100"></label>
+          <label><span data-i18n="left">Left</span> <input type="number" min="0" max="99.9" step="0.1" required value="0"></label>
+          <label><span data-i18n="top">Top</span> <input type="number" min="0" max="99.9" step="0.1" required value="0"></label>
+          <label><span data-i18n="right">Right</span> <input type="number" min="0.1" max="100" step="0.1" required value="100"></label>
+          <label><span data-i18n="bottom">Bottom</span> <input type="number" min="0.1" max="100" step="0.1" required value="100"></label>
         </div>
         <div class="result-actions">
-          <button class="secondary-button" value="cancel" formnovalidate>Cancel</button>
-          <button id="scan-crop" class="primary-button" value="scan" disabled>Scan area</button>
+          <button class="secondary-button" value="cancel" formnovalidate data-i18n="cancel">Cancel</button>
+          <button id="scan-crop" data-i18n="scanArea" class="primary-button" value="scan" disabled>Scan area</button>
         </div>
       </form>
     </dialog>
