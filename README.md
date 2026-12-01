@@ -15,7 +15,7 @@ The app needs access to its own local assets on first use, so it must be loaded 
 
 1. Open the hosted page and wait for the status chip to say `offline cache ready`.
 2. Optionally install it from the browser's **Add to Home Screen** / **Install app** action.
-3. Optionally enter the known ending or character pattern for the batch. After selecting photos, set **Expected codes** on each photo where you know the count. Rotate any sideways photos in the staged list and choose **Start scan**.
+3. Optionally enter the known ending for the batch. After selecting photos, set **Expected codes** on each photo where you know the count. Rotate any sideways photos in the staged list and choose **Start scan**.
 4. `Ready` means every executed scan pass agreed at high confidence. `Needs review` means that code will not be trusted or exported until you inspect/edit it into a valid 16-character code.
 5. Copy trusted codes or export a CSV (one row per code, with its index within the photo).
 
@@ -46,7 +46,7 @@ Then open `http://localhost:8080`. The service worker works only on `localhost` 
 
 A full-resolution sparse-text pass finds likely serial rows, then the K2 model reads each row in color and grayscale. The scan uses the selected photo orientation. When the expected count is short or the first scan finds no complete reads, the app makes up to three recovery attempts with different OCR settings. Each pass masks rows that already have a complete read. The final attempt also searches overlapping sections if the whole-photo search is still short. Recovery stops as soon as the expected count is met, or after the first complete read if no count was entered. **Find missing codes** also lets you retry manually while keeping your existing results. The app counts rows by position and shows any remaining mismatch. Batch copy and export include each verified serial once per photo.
 
-A code becomes `Ready` when its crop passes agree and meet the confidence threshold, its focused glyph checks agree, and it fits any supplied character pattern. An optional known ending replaces one or two final characters in a full-length read. Outside that ending, `2`/`Z`, `4`/`A`, and `8`/`B` get focused rechecks with the English model. For a known character pattern, enter 16 positions using `L` for a letter, `D` for a digit, or `?` for either. A pattern can trigger an alternate segmentation pass. Reads that still conflict with the pattern need review.
+A code becomes `Ready` when its crop passes agree and meet the confidence threshold and its focused glyph checks agree. An optional known ending replaces one or two final characters in a full-length read. Outside that ending, `2`/`Z`, `4`/`A`, and `8`/`B` get focused rechecks with the English model.
 
 For an existing row that needs review, choose **Re-scan this area** beside **Confirm code** to retry its crop. If the locator misses a row, choose **Select code area** on the photo and draw a box around that serial. The app reads that area at full resolution and lets you enter the printed code if it cannot read all 16 characters.
 

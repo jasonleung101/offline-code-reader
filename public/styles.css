@@ -100,7 +100,6 @@ button:disabled { cursor: not-allowed; opacity: .48; }
 .expected-count { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: .86rem; }
 .expected-count input, #crop-edges input { width: 5em; min-height: 38px; padding: 4px 6px; border: 1px solid #b9c4d2; border-radius: 8px; }
 .count-message { color: var(--bad); }
-.ending-hint-field:has(#serial-format) { grid-template-columns: auto minmax(130px, 185px); }
 #crop-dialog { width: min(94vw, 680px); max-height: 94vh; border: 1px solid #b9c4d2; border-radius: 12px; }
 #crop-dialog::backdrop { background: #172033a8; }
 #crop-preview { display: block; max-width: 100%; width: auto; height: auto; max-height: 55vh; touch-action: none; cursor: crosshair; }

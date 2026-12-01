@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { applyEndingHint, buildCsv, canConfirmSerial, canCopySerial, chooseCandidates, extractSerials, isValidSerial, matchesSerialFormat, normalizeEndingHint, normalizeSerial } from '../public/serial.js';
+import { applyEndingHint, buildCsv, canConfirmSerial, canCopySerial, chooseCandidates, extractSerials, isValidSerial, normalizeEndingHint, normalizeSerial } from '../public/serial.js';
 
 test('normalizes OCR whitespace and punctuation without altering valid characters', () => {
   assert.equal(normalizeSerial(' F4MU6R\nD6P6V7NMK2 '), 'F4MU6RD6P6V7NMK2');
@@ -80,12 +80,4 @@ test('allows per-item copying only for ready or verified serials', () => {
   assert.equal(canCopySerial({ code: 'F4MU6RD6P6V7NMK2', status: 'verified' }), true);
   assert.equal(canCopySerial({ code: 'F4MU6RD6P6V7NMK2', status: 'review' }), false);
   assert.equal(canCopySerial({ code: 'F4MU6RD6P6V7NMK', status: 'verified' }), false);
-});
-
-test('checks a known position pattern against the complete serial', () => {
-  const code = 'F4MU6RD6P6V7NMK2';
-  assert.equal(matchesSerialFormat(code, 'LD????????????LD'), true);
-  assert.equal(matchesSerialFormat(code, 'LL????????????LD'), false);
-  assert.equal(matchesSerialFormat(code, 'L'), false);
-  assert.equal(matchesSerialFormat(code), true);
 });

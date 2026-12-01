@@ -1,4 +1,4 @@
-import { applyEndingHint, buildCsv, canConfirmSerial, canCopySerial, chooseCandidates, isValidSerial, matchesSerialFormat, normalizeEndingHint, normalizeSerial } from './serial.js';
+import { applyEndingHint, buildCsv, canConfirmSerial, canCopySerial, chooseCandidates, isValidSerial, normalizeEndingHint, normalizeSerial } from './serial.js';
 import { snapshotSelectedImages } from './photo-files.js';
 import { getLanguage, saveLanguage, translate } from './i18n.js';
 import { ambiguousPair, ambiguousSymbols, chooseUniqueCandidates, compareCandidates, glyphResolutionNeedsReview, locatorCrops, offsetSerialCrop, recoveryRegions, sameSerialRow } from './recognition.js';
@@ -43,7 +43,6 @@ const dom = {
   photoInput: document.querySelector('#photo-input'),
   language: document.querySelector('#language-select'),
   endingHint: document.querySelector('#ending-hint'),
-  serialFormat: document.querySelector('#serial-format'),
   startScan: document.querySelector('#start-scan-button'),
   status: document.querySelector('#connection-status'),
   version: document.querySelector('#app-version'),
@@ -110,7 +109,6 @@ function entryLabel(entry) {
   if (entry.status === 'ready') return t('confirmed', { agreement, confidence: entry.confidence });
   if (entry.status === 'verified') return t('verified');
   if (entry.areaRetryFailed) return t('areaRetryFailed');
-  if (entry.formatMismatch) return t('mismatch');
   if (entry.ambiguityNeedsReview) return t('ambiguous');
   if (entry.code) return t('review', { agreement, confidence: entry.confidence });
   return t('enterCode');
@@ -123,7 +121,6 @@ function render() {
   updateResultControls();
   dom.clear.disabled = !hasItems || state.scanning;
   dom.endingHint.disabled = state.scanning;
-  dom.serialFormat.disabled = state.scanning;
   dom.startScan.disabled = state.scanning || !state.items.some((item) => item.status === 'staged');
   dom.list.replaceChildren(...state.items.map(renderItem));
 }
@@ -544,13 +541,11 @@ async function readSerialRow(worker, photo, definition, options) {
   const crop = cropCanvas(photo, definition);
   const variants = buildVariants(crop);
   try {
-    const { endingHint, format, recovery, areaRetry = false, previousCode } = options;
+    const { endingHint, recovery, areaRetry = false, previousCode } = options;
     const applyHint = (pass) => pass.map((read) => ({ ...read, text: applyEndingHint(read.text, endingHint) }));
     const passes = [];
     for (const variant of variants) passes.push(applyHint(await scanSerialCrop(worker, variant, areaRetry)));
-    const needsFormatRetry = format && !chooseCandidates(passes)
-      .some((candidate) => candidate.trusted && matchesSerialFormat(candidate.code, format));
-    if (!areaRetry && (needsFormatRetry || (recovery && passes.every((pass) => !pass.length)))) {
+    if (recovery && passes.every((pass) => !pass.length)) {
       passes.push(applyHint(await scanSerialCrop(worker, crop, true)));
     }
 
@@ -562,8 +557,7 @@ async function readSerialRow(worker, photo, definition, options) {
         agreement: 1, passes: passes.length, trusted: false,
       });
     }
-    const ranked = chooseUniqueCandidates(candidates);
-    const candidate = ranked.find(({ code }) => matchesSerialFormat(code, format)) ?? ranked[0];
+    const [candidate] = chooseUniqueCandidates(candidates);
     if (!candidate && !definition.manual) return null;
 
     const code = candidate?.code ?? '';
@@ -590,15 +584,14 @@ async function readSerialRow(worker, photo, definition, options) {
       ambiguousPair(value) && !checks.has(`${index}:${ambiguousPair(value)}`));
     const ambiguityNeedsReview = unconfirmedGlyph || glyphResolutionNeedsReview(code, resolutions, endingHint.length);
     const changedRead = areaRetry && isValidSerial(previousCode) && code !== previousCode;
-    const formatMismatch = Boolean(code) && !matchesSerialFormat(code, format);
-    const trusted = candidate?.trusted && !ambiguityNeedsReview && !changedRead && !formatMismatch;
+    const trusted = candidate?.trusted && !ambiguityNeedsReview && !changedRead;
     const lineBounds = definition.manual ? matchingReads.find((read) => read.bounds)?.bounds : null;
     const bounds = lineBounds ? {
       x0: definition.x + lineBounds.x0, x1: definition.x + lineBounds.x1,
       y0: definition.y + lineBounds.y0, y1: definition.y + lineBounds.y1,
     } : definition.bounds;
     return {
-      ...candidate, code, ambiguityNeedsReview, formatMismatch, bounds,
+      ...candidate, code, ambiguityNeedsReview, bounds,
       cropBounds: { x: definition.x, y: definition.y, width: definition.width, height: definition.height },
       trusted: Boolean(trusted),
       status: trusted ? 'ready' : 'review',
@@ -630,7 +623,7 @@ async function scanPhotoRows(item, photo, mode, attempt = 0) {
     }
 
     const locator = await getLocatorWorker();
-    const options = { endingHint: state.endingHint, format: dom.serialFormat.value.toUpperCase(), recovery };
+    const options = { endingHint: state.endingHint, recovery };
     async function readCrops(crops) {
       for (const [index, definition] of crops.entries()) {
         if (item.codes.some((entry) => isValidSerial(entry.code) && sameSerialRow(entry.bounds, definition.bounds))) continue;
@@ -808,8 +801,7 @@ async function rescanSerialArea(item, entry) {
     const updated = await readSerialRow(await getSerialWorker(), photo, {
       ...entry.cropBounds, bounds: entry.bounds,
     }, {
-      endingHint: state.endingHint, format: dom.serialFormat.value.toUpperCase(),
-      areaRetry: true, previousCode: entry.code,
+      endingHint: state.endingHint, areaRetry: true, previousCode: entry.code,
     });
     if (updated) {
       if (entry.cropUrl) URL.revokeObjectURL(entry.cropUrl);
@@ -827,7 +819,7 @@ async function scanSelectedArea(item, photo, definition) {
   setProgress('readArea');
   try {
     const entry = await readSerialRow(await getSerialWorker(), photo, definition, {
-      endingHint: state.endingHint, format: dom.serialFormat.value.toUpperCase(),
+      endingHint: state.endingHint,
     });
     storeSerialRow(item, entry);
     item.status = 'ok';
@@ -941,7 +933,7 @@ dom.copy.addEventListener('click', copyCodes);
 dom.export.addEventListener('click', downloadCsv);
 dom.clear.addEventListener('click', clearBatch);
 function runScan(scan) {
-  if (state.scanning || !dom.serialFormat.reportValidity()) return;
+  if (state.scanning) return;
   const invalidCount = dom.list.querySelector('.expected-count input:invalid');
   if (invalidCount) {
     invalidCount.reportValidity();
