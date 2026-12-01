@@ -14,7 +14,7 @@ const messages = {
   endingHelp: ['Set one or two known final characters before scanning. Change it, then re-scan existing photos.', '読み取り前に、分かっている末尾の1〜2文字を入力します。変更した場合は、写真を再度読み取ってください。', '掃描前輸入已知的最後一至兩個字元。變更後可重新掃描已加入的照片。'],
   selectPhotos: ['Select photos', '写真を選択', '選擇照片'],
   startScan: ['Start scan', '読み取り開始', '開始掃描'],
-  scanHint: ['Rotate any sideways photo in the staged list, then choose Start scan. This release uses a K2-tuned reader for K2-ending serial crops. The first run downloads OCR files once; later use works offline.', '一覧で横向きの写真を回転させてから「読み取り開始」を選択してください。末尾が K2 のコードに調整した認識モデルを使用します。初回のみOCRファイルをダウンロードし、以降はオフラインで使えます。', '先在待掃描清單中旋轉方向不正確的照片，再選擇「開始掃描」。辨識器針對以 K2 結尾的序號影像調校。OCR 檔案只需在首次使用時下載，之後可離線使用。'],
+  scanHint: ['Rotate any sideways photo in the staged list, then choose Start scan. The first run downloads OCR files once; later use works offline.', '一覧で横向きの写真を回転させてから「読み取り開始」を選択してください。初回のみOCRファイルをダウンロードし、以降はオフラインで使えます。', '先在待掃描清單中旋轉方向不正確的照片，再選擇「開始掃描」。OCR 檔案只需在首次使用時下載，之後可離線使用。'],
   preparing: ['Preparing OCR…', 'OCRを準備中…', '正在準備 OCR…'],
   batch: ['BATCH RESULTS', '一括読み取り結果', '批次掃描結果'],
   noPhotos: ['No photos yet', '写真がありません', '尚未加入照片'],
