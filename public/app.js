@@ -1,15 +1,16 @@
 import { applyEndingHint, buildCsv, canConfirmSerial, canCopySerial, chooseCandidates, isValidSerial, matchesSerialFormat, normalizeEndingHint, normalizeSerial } from './serial.js';
 import { snapshotSelectedImages } from './photo-files.js';
 import { getLanguage, saveLanguage, translate } from './i18n.js';
-import { ambiguousPair, ambiguousSymbols, chooseUniqueCandidates, compareCandidates, glyphResolutionNeedsReview, locatorCrops, sameSerialRow } from './recognition.js';
+import { ambiguousPair, ambiguousSymbols, chooseUniqueCandidates, compareCandidates, glyphResolutionNeedsReview, locatorCrops, offsetSerialCrop, recoveryRegions, sameSerialRow } from './recognition.js';
 
-export const APP_VERSION = '0.5.2';
+export const APP_VERSION = '0.5.3';
 
 const LOCATOR_PROFILES = {
   initial: { psm: '11', threshold: '0' },
   recovery: { psm: '11', threshold: '2' },
   targeted: { psm: '6', threshold: '2' },
   adaptiveOtsu: { psm: '11', threshold: '1' },
+  region: { psm: '11', threshold: '1' },
 };
 const RECOVERY_MODES = ['recovery', 'targeted', 'adaptiveOtsu'];
 
@@ -616,16 +617,36 @@ async function scanPhotoRows(item, photo, mode, attempt = 0) {
     }
 
     const locator = await getLocatorWorker();
-    const lines = await scanPass(locator, source, mode);
-    const crops = locatorCrops(lines, source.width, source.height, recovery);
     const options = { endingHint: state.endingHint, format: dom.serialFormat.value.toUpperCase(), recovery };
-    for (const [index, definition] of crops.entries()) {
-      if (item.codes.some((entry) => isValidSerial(entry.code) && sameSerialRow(entry.bounds, definition.bounds))) continue;
-      setProgress('readRows', (index / crops.length) * 100, `${index + 1}/${crops.length}`, attempt);
-      const entry = await readSerialRow(await getSerialWorker(), source, definition, options);
-      if (entry) {
-        storeSerialRow(item, entry);
-        if (context) maskSerialRow(context, entry.bounds);
+    async function readCrops(crops) {
+      for (const [index, definition] of crops.entries()) {
+        if (item.codes.some((entry) => isValidSerial(entry.code) && sameSerialRow(entry.bounds, definition.bounds))) continue;
+        setProgress('readRows', (index / crops.length) * 100, `${index + 1}/${crops.length}`, attempt);
+        const entry = await readSerialRow(await getSerialWorker(), source, definition, options);
+        if (entry) {
+          storeSerialRow(item, entry);
+          if (context) maskSerialRow(context, entry.bounds);
+        }
+      }
+    }
+
+    const lines = await scanPass(locator, source, mode);
+    await readCrops(locatorCrops(lines, source.width, source.height, recovery));
+
+    if (mode === 'adaptiveOtsu') {
+      const regions = recoveryRegions(source.width, source.height);
+      const target = item.expectedCount ?? 1;
+      for (const [index, region] of regions.entries()) {
+        if (foundRowCount(item) >= target) break;
+        setProgress('locateMissed', (index / regions.length) * 100, `${index + 1}/${regions.length}`, attempt);
+        const tile = cropCanvas(source, region);
+        try {
+          const tileLines = await scanPass(locator, tile, 'region');
+          const crops = locatorCrops(tileLines, tile.width, tile.height, true);
+          await readCrops(crops.map((crop) => offsetSerialCrop(crop, region)));
+        } finally {
+          tile.width = tile.height = 1;
+        }
       }
     }
   } finally {
@@ -661,7 +682,7 @@ async function processItem(item, missingOnly = false) {
   try {
     photo = drawOriented(await imageFromFile(item.file), item.rotation);
     if (missingOnly) {
-      await scanPhotoRows(item, photo, 'targeted');
+      await scanPhotoRows(item, photo, 'adaptiveOtsu');
     } else {
       await scanPhotoRows(item, photo, 'initial');
       const target = item.expectedCount ?? 1;

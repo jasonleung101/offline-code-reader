@@ -86,6 +86,29 @@ export function glyphResolutionNeedsReview(code, resolutions, endingHintLength =
     && (!resolution.value || String(code)[resolution.index] !== resolution.value));
 }
 
+export function recoveryRegions(width, height) {
+  const wide = width >= height;
+  const tileWidth = Math.ceil(width * (wide ? 0.4 : 2 / 3));
+  const tileHeight = Math.ceil(height * (wide ? 2 / 3 : 0.4));
+  const right = width - tileWidth;
+  const bottom = height - tileHeight;
+  const columns = wide ? [0, Math.round(right / 2), right] : [0, right];
+  const rows = [0, Math.round(bottom / 2), bottom];
+  return [...new Set(rows)].flatMap((y) =>
+    [...new Set(columns)].map((x) => ({ x, y, width: tileWidth, height: tileHeight })));
+}
+
+export function offsetSerialCrop(crop, { x, y }) {
+  const offset = ({ x0, y0, x1, y1 }) => ({ x0: x0 + x, y0: y0 + y, x1: x1 + x, y1: y1 + y });
+  return {
+    ...crop,
+    x: crop.x + x,
+    y: crop.y + y,
+    bounds: offset(crop.bounds),
+    ambiguousGlyphs: crop.ambiguousGlyphs.map((glyph) => ({ ...glyph, bbox: offset(glyph.bbox) })),
+  };
+}
+
 export function sameSerialRow(left, right) {
   const horizontal = Math.min(left.x1, right.x1) - Math.max(left.x0, right.x0);
   const vertical = Math.min(left.y1, right.y1) - Math.max(left.y0, right.y0);

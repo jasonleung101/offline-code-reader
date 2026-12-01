@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { LOCATOR_MAX_LENGTH, LOCATOR_MIN_LENGTH, ORIENTATIONS, ambiguousPair, chooseUniqueCandidates, glyphResolutionConflicts, glyphResolutionNeedsReview, isPlausibleLocatorLine, locatorCrops, sameSerialRow, shouldScanLocatorCrops } from '../public/recognition.js';
+import { LOCATOR_MAX_LENGTH, LOCATOR_MIN_LENGTH, ORIENTATIONS, ambiguousPair, chooseUniqueCandidates, glyphResolutionConflicts, glyphResolutionNeedsReview, isPlausibleLocatorLine, locatorCrops, offsetSerialCrop, recoveryRegions, sameSerialRow, shouldScanLocatorCrops } from '../public/recognition.js';
 
 const serialLine = {
   text: 'F4MU6RD6P6V7NMK2',
@@ -92,4 +92,25 @@ test('checks both ambiguous pairs and respects a known ending', () => {
   assert.equal(ambiguousPair('B'), '');
   assert.equal(glyphResolutionNeedsReview('F4MU6RD6P6V7NMK2', [{ index: 1, value: 'A' }]), true);
   assert.equal(glyphResolutionNeedsReview('F4MU6RD6P6V7NMK2', [{ index: 1, value: '4' }]), false);
+});
+
+test('recovery regions overlap, cover the photo and include an interior band', () => {
+  const regions = recoveryRegions(900, 360);
+  assert.equal(regions.length, 9);
+  assert.deepEqual(regions[0], { x: 0, y: 0, width: 360, height: 240 });
+  assert.deepEqual(regions[4], { x: 270, y: 60, width: 360, height: 240 });
+  assert.deepEqual(regions[8], { x: 540, y: 120, width: 360, height: 240 });
+});
+
+test('regional crop positions map back to the original photo for masking and glyph checks', () => {
+  const bounds = { x0: 30, y0: 20, x1: 210, y1: 45 };
+  const crop = {
+    x: 5, y: 4, width: 240, height: 56, bounds,
+    ambiguousGlyphs: [{ index: 1, value: 'A', bbox: { x0: 40, y0: 20, x1: 49, y1: 45 } }],
+  };
+  const mapped = offsetSerialCrop(crop, { x: 540, y: 60 });
+  assert.deepEqual(mapped.bounds, { x0: 570, y0: 80, x1: 750, y1: 105 });
+  assert.deepEqual(mapped.ambiguousGlyphs[0].bbox, { x0: 580, y0: 80, x1: 589, y1: 105 });
+  assert.equal(mapped.x, 545);
+  assert.equal(mapped.y, 64);
 });
