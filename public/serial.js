@@ -14,6 +14,14 @@ export function isValidSerial(value) {
   return SERIAL_PATTERN.test(value);
 }
 
+export function matchesSerialFormat(code, format = '') {
+  return !format || (format.length === 16 && isValidSerial(code) && [...format].every((rule, index) => {
+    if (rule === 'L') return /[A-Z]/.test(code[index]);
+    if (rule === 'D') return /[0-9]/.test(code[index]);
+    return rule === '?';
+  }));
+}
+
 export function applyEndingHint(code, endingHint = '') {
   const normalizedCode = normalizeSerial(code);
   const normalizedHint = normalizeEndingHint(endingHint);

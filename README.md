@@ -15,7 +15,7 @@ The app needs access to its own local assets on first use, so it must be loaded 
 
 1. Open the hosted page and wait for the status chip to say `offline cache ready`.
 2. Optionally install it from the browser's **Add to Home Screen** / **Install app** action.
-3. Optionally enter one or two known final characters (for example `2` or `K2`) before selecting photos. Photos first enter a staging list: rotate a visibly sideways photo there, then choose **Start scan**. Each scan uses only that one selected orientation at the original resolution. Serial-line crops receive extra confirmation passes.
+3. Optionally enter the known ending or character pattern for the batch. After selecting photos, set **Expected codes** on each photo where you know the count. Rotate any sideways photos in the staged list and choose **Start scan**.
 4. `Ready` means every executed scan pass agreed at high confidence. `Needs review` means that code will not be trusted or exported until you inspect/edit it into a valid 16-character code.
 5. Copy trusted codes or export a CSV (one row per code, with its index within the photo).
 
@@ -44,9 +44,11 @@ Then open `http://localhost:8080`. The service worker works only on `localhost` 
 
 ## Accuracy contract
 
-The fixed 16-character format helps substantially, but OCR cannot safely promise that every blurred, skewed, or partially obscured photo is correct. This project avoids silent errors by requiring agreement across repeated full-page scans plus a confidence threshold before it marks a code `Ready` — each code is judged independently, so one weak code never blocks its neighbours. Anything less is deliberately kept in a review state.
+A full-resolution sparse-text pass finds likely serial rows, then the K2 model reads each row in color and grayscale. The scan uses the selected photo orientation. When there are no complete reads or the expected count is higher than the number of rows with a complete read, a second locator pass uses adaptive thresholding and accepts smaller or more incomplete lines as candidates. The app counts rows by position and shows any remaining mismatch. Batch copy and export include each verified serial once per photo.
 
-A full-resolution sparse-text pass locates plausible serial lines anywhere in the photo, even when that first read is incomplete. Each automatic scan uses only the decoded image orientation; a person can explicitly rotate a sideways photo and start a separate rescan. The app rescans each candidate crop at its original resolution and in full-resolution grayscale before accepting a complete code. An optional, user-provided one- or two-character ending hint replaces only those known final characters; all preceding characters must still agree across OCR passes. It also independently rechecks `2` and `Z` glyphs outside that supplied ending; any disagreement leaves the result in review instead of silently changing it.
+A code becomes `Ready` when its crop passes agree and meet the confidence threshold, its focused glyph checks agree, and it fits any supplied character pattern. An optional known ending replaces one or two final characters in a full-length read. Outside that ending, `2`/`Z` and `4`/`A` get focused rechecks with the English model. For a known character pattern, enter 16 positions using `L` for a letter, `D` for a digit, or `?` for either. A pattern can trigger an alternate segmentation pass. Reads that still conflict with the pattern need review.
+
+If the locator misses a row, choose **Select code area** on the photo and draw a box around that serial. The app reads that area at full resolution and lets you enter the printed code if it cannot read all 16 characters.
 
 The app locates candidate serial lines with the stock English OCR model, then reads each serial crop with the bundled K2-specific model. It was fine-tuned only with the owner's private K2-ending serial labels, so it should be used for that K2-ending format rather than as a general serial model.
 

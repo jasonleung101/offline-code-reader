@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { LOCATOR_MAX_LENGTH, LOCATOR_MIN_LENGTH, ORIENTATIONS, chooseUniqueCandidates, glyphResolutionConflicts, glyphResolutionNeedsReview, isPlausibleLocatorLine, locatorCrops, shouldScanLocatorCrops } from '../public/recognition.js';
+import { LOCATOR_MAX_LENGTH, LOCATOR_MIN_LENGTH, ORIENTATIONS, ambiguousPair, chooseUniqueCandidates, glyphResolutionConflicts, glyphResolutionNeedsReview, isPlausibleLocatorLine, locatorCrops, sameSerialRow, shouldScanLocatorCrops } from '../public/recognition.js';
 
 const serialLine = {
   text: 'F4MU6RD6P6V7NMK2',
@@ -19,8 +19,8 @@ test('keeps plausible serial lines without presuming a suffix or QR payload', ()
 });
 
 test('adds padding to a locator crop but keeps it inside the source image', () => {
-  assert.deepEqual(locatorCrops([serialLine], 600, 500), [{ x: 62, y: 177, width: 476, height: 96, locatorText: 'F4MU6RD6P6V7NMK2', locatorConfidence: 0, ambiguousGlyphs: [] }]);
-  assert.deepEqual(locatorCrops([{ ...serialLine, bbox: { x0: 2, y0: 2, x1: 30, y1: 26 } }], 100, 100), [{ x: 0, y: 0, width: 54, height: 42, locatorText: 'F4MU6RD6P6V7NMK2', locatorConfidence: 0, ambiguousGlyphs: [] }]);
+  assert.deepEqual(locatorCrops([serialLine], 600, 500), [{ x: 62, y: 177, width: 476, height: 96, locatorText: 'F4MU6RD6P6V7NMK2', locatorConfidence: 0, ambiguousGlyphs: [], bounds: serialLine.bbox }]);
+  assert.deepEqual(locatorCrops([{ ...serialLine, bbox: { x0: 2, y0: 2, x1: 30, y1: 26 } }], 100, 100), [{ x: 0, y: 0, width: 54, height: 42, locatorText: 'F4MU6RD6P6V7NMK2', locatorConfidence: 0, ambiguousGlyphs: [], bounds: { x0: 2, y0: 2, x1: 30, y1: 26 } }]);
   assert.deepEqual(locatorCrops([{ ...serialLine, bbox: { x0: 2, y0: 2, x1: 30, y1: 12 } }], 100, 100), []);
 });
 
@@ -31,8 +31,8 @@ test('rescans a plausible partial locator instead of discarding a recoverable se
   assert.equal(shouldScanLocatorCrops([]), false);
 });
 
-test('retains exact 2 and Z glyph bounds for a focused recheck', () => {
-  const text = 'F4MU6RD6P6V7NMKZ';
+test('retains exact 2/Z and 4/A glyph bounds for a focused recheck', () => {
+  const text = 'F4AU6RD6P6V72MKZ';
   const line = {
     ...serialLine,
     text,
@@ -44,6 +44,9 @@ test('retains exact 2 and Z glyph bounds for a focused recheck', () => {
     }],
   };
   assert.deepEqual(locatorCrops([line], 600, 500)[0].ambiguousGlyphs, [
+    { index: 1, value: '4', bbox: { x0: 10, y0: 10, x1: 18, y1: 30 } },
+    { index: 2, value: 'A', bbox: { x0: 20, y0: 10, x1: 28, y1: 30 } },
+    { index: 12, value: '2', bbox: { x0: 120, y0: 10, x1: 128, y1: 30 } },
     { index: 15, value: 'Z', bbox: { x0: 150, y0: 10, x1: 158, y1: 30 } },
   ]);
 });
@@ -66,4 +69,27 @@ test('deduplicates the same serial while retaining the safest reading', () => {
     { code: 'F4MU6RD6P6V7NMK2', trusted: true, confidence: 90, agreement: 3 },
     { code: '9QW3E8R7T6Y5U4I1', trusted: false, confidence: 91, agreement: 1 },
   ]);
+});
+
+test('recovery can keep smaller and incomplete lines rejected by the initial locator', () => {
+  const line = { ...serialLine, text: 'F4MU6RD6P', bbox: { ...serialLine.bbox, y1: 220 } };
+  assert.deepEqual(locatorCrops([line], 600, 2000), []);
+  assert.equal(locatorCrops([line], 600, 2000, true).length, 1);
+});
+
+test('recognizes the same physical row across passes, even if the read changes', () => {
+  const original = serialLine.bbox;
+  assert.equal(sameSerialRow(original, { x0: 110, x1: 520, y0: 205, y1: 255 }), true);
+  assert.equal(sameSerialRow(original, { ...original, y0: 251, y1: 300 }), false);
+  assert.equal(sameSerialRow(original, { ...original, x0: 510, x1: 910 }), false);
+});
+
+test('checks both ambiguous pairs and respects a known ending', () => {
+  assert.equal(ambiguousPair('A'), '4A');
+  assert.equal(ambiguousPair('4'), '4A');
+  assert.equal(ambiguousPair('2'), '2Z');
+  assert.equal(ambiguousPair('Z'), '2Z');
+  assert.equal(ambiguousPair('B'), '');
+  assert.equal(glyphResolutionNeedsReview('F4MU6RD6P6V7NMK2', [{ index: 1, value: 'A' }]), true);
+  assert.equal(glyphResolutionNeedsReview('F4MU6RD6P6V7NMK2', [{ index: 1, value: '4' }]), false);
 });

@@ -11,6 +11,6 @@ test('uses the K2-specific model only for cropped serial recognition', async () 
   assert.match(app, /const SERIAL_MODEL_LANGUAGE = 'serial_k2';/);
   assert.match(app, /getLocatorWorker\(\)/);
   assert.match(app, /getSerialWorker\(\)/);
-  assert.match(app, /tessedit_pageseg_mode: '13'/);
+  assert.match(app, /tessedit_pageseg_mode: singleLine \? '7' : '13'/);
   assert.match(serviceWorker, /serial_k2\.traineddata\.gz/);
 });

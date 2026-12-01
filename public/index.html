@@ -32,6 +32,11 @@
           <input id="ending-hint" type="text" inputmode="text" maxlength="2" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="2 or K2" aria-describedby="ending-hint-help">
           <p id="ending-hint-help">Set one or two known final characters before scanning. Change it, then re-scan existing photos.</p>
         </div>
+        <div class="ending-hint-field">
+          <label for="serial-format">Character pattern <span>(optional)</span></label>
+          <input id="serial-format" type="text" maxlength="16" pattern="[LlDd?]{16}" size="16" autocapitalize="characters" autocomplete="off" spellcheck="false" aria-describedby="serial-format-help">
+          <p id="serial-format-help">For a known format, enter 16 positions. Use L for letter, D for digit, and ? for either.</p>
+        </div>
         <div class="upload-actions">
           <label class="primary-button" for="photo-input">
             <span>Select photos</span>
@@ -71,6 +76,23 @@
       <span>On-device OCR · nothing is uploaded</span>
     </footer>
 
+    <dialog id="crop-dialog" aria-labelledby="crop-title">
+      <form method="dialog">
+        <h2 id="crop-title">Select one serial</h2>
+        <p id="crop-help">Drag around one code, leaving a small margin. Or enter the box edges as percentages of the photo.</p>
+        <canvas id="crop-preview" aria-describedby="crop-help"></canvas>
+        <div id="crop-edges">
+          <label>Left <input type="number" min="0" max="99.9" step="0.1" required value="0"></label>
+          <label>Top <input type="number" min="0" max="99.9" step="0.1" required value="0"></label>
+          <label>Right <input type="number" min="0.1" max="100" step="0.1" required value="100"></label>
+          <label>Bottom <input type="number" min="0.1" max="100" step="0.1" required value="100"></label>
+        </div>
+        <div class="result-actions">
+          <button class="secondary-button" value="cancel" formnovalidate>Cancel</button>
+          <button id="scan-crop" class="primary-button" value="scan" disabled>Scan area</button>
+        </div>
+      </form>
+    </dialog>
     <script src="./vendor/tesseract/tesseract.min.js"></script>
     <script type="module" src="./app.js"></script>
   </body>

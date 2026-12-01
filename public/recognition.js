@@ -3,6 +3,11 @@
 export const ORIENTATIONS = [0];
 export const LOCATOR_MIN_LENGTH = 12;
 export const LOCATOR_MAX_LENGTH = 20;
+const AMBIGUOUS_PAIRS = ['2Z', '4A'];
+
+export function ambiguousPair(value) {
+  return AMBIGUOUS_PAIRS.find((pair) => value.length === 1 && pair.includes(value)) ?? '';
+}
 
 function normalizedLocatorText(text = '') {
   return String(text).toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -15,11 +20,16 @@ function locatorSymbols(line, text) {
   return symbols.map((symbol, index) => ({ index, value: normalizedLocatorText(symbol.text), bbox: symbol.bbox }));
 }
 
-export function isPlausibleLocatorLine(line) {
+export function ambiguousSymbols(line) {
+  return locatorSymbols(line, normalizedLocatorText(line?.text))
+    .filter((symbol) => symbol.value && ambiguousPair(symbol.value) && symbol.bbox);
+}
+
+export function isPlausibleLocatorLine(line, minLength = LOCATOR_MIN_LENGTH, maxLength = LOCATOR_MAX_LENGTH) {
   const text = normalizedLocatorText(line?.text);
   const box = line?.bbox;
-  return text.length >= LOCATOR_MIN_LENGTH
-    && text.length <= LOCATOR_MAX_LENGTH
+  return text.length >= minLength
+    && text.length <= maxLength
     && Number.isFinite(box?.x0)
     && Number.isFinite(box?.y0)
     && Number.isFinite(box?.x1)
@@ -28,10 +38,10 @@ export function isPlausibleLocatorLine(line) {
     && box.y1 > box.y0;
 }
 
-export function locatorCrops(lines, width, height) {
-  const minimumLineHeight = Math.max(24, Math.round(height * 0.015));
+export function locatorCrops(lines, width, height, recovery = false) {
+  const minimumLineHeight = recovery ? 16 : Math.max(24, Math.round(height * 0.015));
   return (lines ?? [])
-    .filter(isPlausibleLocatorLine)
+    .filter((line) => recovery ? isPlausibleLocatorLine(line, 8, 24) : isPlausibleLocatorLine(line))
     .filter(({ bbox }) => bbox.y1 - bbox.y0 >= minimumLineHeight)
     .map((line) => {
       const { bbox, confidence } = line;
@@ -50,8 +60,8 @@ export function locatorCrops(lines, width, height) {
         height: y1 - y0,
         locatorText: text,
         locatorConfidence: Math.round(Number(confidence) || 0),
-        ambiguousGlyphs: locatorSymbols(line, text)
-          .filter((symbol) => (symbol.value === '2' || symbol.value === 'Z') && symbol.bbox),
+        ambiguousGlyphs: ambiguousSymbols(line),
+        bounds: bbox,
       };
     })
     .filter((crop) => crop.width > 0 && crop.height > 0);
@@ -76,16 +86,25 @@ export function glyphResolutionNeedsReview(code, resolutions, endingHintLength =
     && (!resolution.value || String(code)[resolution.index] !== resolution.value));
 }
 
+export function sameSerialRow(left, right) {
+  const horizontal = Math.min(left.x1, right.x1) - Math.max(left.x0, right.x0);
+  const vertical = Math.min(left.y1, right.y1) - Math.max(left.y0, right.y0);
+  return horizontal > 0 && vertical > 0
+    && horizontal >= Math.min(left.x1 - left.x0, right.x1 - right.x0) * 0.5
+    && vertical >= Math.min(left.y1 - left.y0, right.y1 - right.y0) * 0.6;
+}
+
+export function compareCandidates(left, right) {
+  return Number(right.trusted) - Number(left.trusted)
+    || right.agreement - left.agreement
+    || right.confidence - left.confidence;
+}
+
 export function chooseUniqueCandidates(candidates) {
   const byCode = new Map();
   for (const candidate of candidates) {
     const current = byCode.get(candidate.code);
-    if (!current
-      || Number(candidate.trusted) > Number(current.trusted)
-      || candidate.confidence > current.confidence
-      || candidate.agreement > current.agreement) {
-      byCode.set(candidate.code, candidate);
-    }
+    if (!current || compareCandidates(candidate, current) < 0) byCode.set(candidate.code, candidate);
   }
-  return [...byCode.values()].sort((left, right) => Number(right.trusted) - Number(left.trusted) || right.confidence - left.confidence);
+  return [...byCode.values()].sort(compareCandidates);
 }
